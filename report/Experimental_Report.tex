@@ -1,0 +1,1279 @@
+\documentclass[supercite]{Experimental_Report}
+
+\title{~~~~~~数据结构实验~~~~~~}
+\author{尹航}
+\school{计算机科学与技术学院}
+\classnum{CS2507}
+\stunum{U202514910}
+\instructor{陈加忠}
+\date{2026年5月10日}
+
+\usepackage{algorithm, multirow}
+\usepackage{algpseudocode}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{framed}
+\usepackage{mathtools}
+\usepackage{subcaption}
+\usepackage{xltxtra}
+\usepackage{bm}
+\usepackage{tikz}
+\usepackage{tikzscale}
+\usepackage{pgfplots}
+
+\pgfplotsset{compat=1.16}
+
+\newcommand{\cfig}[3]{
+  \begin{figure}[htb]
+    \centering
+    \includegraphics[width=#2\textwidth]{images/#1.tikz}
+    \caption{#3}
+    \label{fig:#1}
+  \end{figure}
+}
+
+\newcommand{\sfig}[3]{
+  \begin{subfigure}[b]{#2\textwidth}
+    \includegraphics[width=\textwidth]{images/#1.tikz}
+    \caption{#3}
+    \label{fig:#1}
+  \end{subfigure}
+}
+
+\newcommand{\xfig}[3]{
+  \begin{figure}[htb]
+    \centering
+    #3
+    \caption{#2}
+    \label{fig:#1}
+  \end{figure}
+}
+
+\newcommand{\rfig}[1]{\autoref{fig:#1}}
+\newcommand{\ralg}[1]{\autoref{alg:#1}}
+\newcommand{\rthm}[1]{\autoref{thm:#1}}
+\newcommand{\rlem}[1]{\autoref{lem:#1}}
+\newcommand{\reqn}[1]{\autoref{eqn:#1}}
+\newcommand{\rtbl}[1]{\autoref{tbl:#1}}
+
+\algnewcommand\Null{\textsc{null }}
+\algnewcommand\algorithmicinput{\textbf{Input:}}
+\algnewcommand\Input{\item[\algorithmicinput]}
+\algnewcommand\algorithmicoutput{\textbf{Output:}}
+\algnewcommand\Output{\item[\algorithmicoutput]}
+\algnewcommand\algorithmicbreak{\textbf{break}}
+\algnewcommand\Break{\algorithmicbreak}
+\algnewcommand\algorithmiccontinue{\textbf{continue}}
+\algnewcommand\Continue{\algorithmiccontinue}
+\algnewcommand{\LeftCom}[1]{\State $\triangleright$ #1}
+
+\newtheorem{thm}{定理}[section]
+\newtheorem{lem}{引理}[section]
+
+\colorlet{shadecolor}{black!15}
+
+\theoremstyle{definition}
+\newtheorem{alg}{算法}[section]
+
+\def\thmautorefname~#1\null{定理~#1~\null}
+\def\lemautorefname~#1\null{引理~#1~\null}
+\def\algautorefname~#1\null{算法~#1~\null}
+
+\begin{document}
+
+\maketitle
+
+\clearpage
+
+\pagenumbering{Roman}
+
+\tableofcontents[level=2]
+
+\clearpage
+
+\pagenumbering{arabic}
+
+\section{基于顺序存储结构的线性表实现}
+
+\subsection{问题描述}
+
+本实验要求以顺序存储结构（顺序表）为线性表的物理存储结构，实现线性表的12种基本操作，并在此基础上扩展实现若干附加功能。线性表是最基本、最常用的数据结构之一，顺序表通过一段地址连续的存储单元依次存储线性表的数据元素，具有随机存取的优点。
+
+实验的基本任务包括：
+\begin{enumerate}
+\renewcommand{\labelenumi}{\theenumi)}
+  \item 实现顺序表的初始化、销毁、清空等生命周期管理操作；
+  \item 实现判断空表、求表长、获取元素、查找元素等查询操作；
+  \item 实现获取前驱、获取后继等关系操作；
+  \item 实现插入元素、删除元素等修改操作；
+  \item 实现遍历操作；
+  \item 扩展实现排序、最大连续子数组和、和为K的连续子数组个数等附加功能；
+  \item 扩展实现线性表的文件存取功能；
+  \item 扩展实现多线性表的管理功能。
+\end{enumerate}
+
+\subsection{系统设计}
+
+\subsubsection{数据结构设计}
+
+本系统采用C语言的动态数组实现顺序存储结构。核心数据结构为顺序表结构体 \texttt{SqList}，包含三个成员：指向动态分配数组的指针 \texttt{elem}、当前元素个数 \texttt{length} 和当前分配的存储容量 \texttt{listsize}。初始分配容量为100个元素，当需要扩容时每次增加10个元素空间。
+
+为支持多线性表管理，设计了命名线性表结构体 \texttt{NamedList}，将线性表名称与顺序表绑定。进而设计了线性表管理器 \texttt{LISTS}，最多管理10个线性表，并提供当前选中表的索引。各数据结构关系如下：
+
+\begin{itemize}
+  \item \texttt{SqList}：ElemType *elem（元素数组指针），int length（当前长度），int listsize（当前容量）
+  \item \texttt{NamedList}：char name[64]（表名），SqList L（顺序表）
+  \item \texttt{LISTS}：NamedList elem[10]（命名表数组），int length（已管理表数）
+\end{itemize}
+
+全局变量 \texttt{gLists} 管理所有线性表，\texttt{gCurrent} 记录当前操作的表索引。系统启动时自动创建一个名为``default''的未初始化槽位，方便用户直接使用。
+
+\subsubsection{系统架构设计}
+
+系统采用表驱动的菜单架构。定义函数指针类型 \texttt{MenuFunc} 和菜单项结构体 \texttt{MenuItem}，将操作编号、描述文本和对应的回调函数绑定。主程序循环读取用户输入的编号，查表调用对应的函数。这种设计使菜单扩展只需添加新条目，无需修改主控逻辑。
+
+系统功能模块分为四层：
+\begin{enumerate}
+\renewcommand{\labelenumi}{\theenumi)}
+  \item 基础操作层：实现12种线性表基本运算；
+  \item 附加功能层：实现排序、最大子数组和、子数组计数等算法；
+  \item 持久化层：实现文件存取功能；
+  \item 管理层：实现多线性表的增删查改和切换。
+\end{enumerate}
+
+\subsection{系统实现}
+
+\subsubsection{基础操作的实现}
+
+\textbf{InitList（初始化）}：检查表是否已存在，若不存在则分配 \texttt{LIST\_INIT\_SIZE}（100）个元素空间，初始化长度为0。若内存分配失败则返回 \texttt{OVERFLOW}。
+
+\textbf{DestroyList（销毁）}：检查表是否存在，若存在则释放元素数组内存，将指针置空，长度和容量清零。若表不存在返回 \texttt{INFEASIBLE}。
+
+\textbf{ClearList（清空）}：将长度置零，不释放内存，保留已分配的存储空间以便复用。
+
+\textbf{ListEmpty（判空）}：判断 \texttt{length} 是否为0，返回 \texttt{TRUE} 或 \texttt{FALSE}。
+
+\textbf{ListLength（求长度）}：直接返回 \texttt{length} 字段的值。
+
+\textbf{GetElem（获取元素）}：检查位置 i 的合法性（$1 \leq i \leq \text{length}$），通过下标 $i-1$ 随机访问目标元素。
+
+\textbf{LocateElem（查找元素）}：从第一个元素开始顺序遍历，比较每个元素是否等于目标值 e，找到则返回位序，否则返回0。
+
+\textbf{PriorElem（获取前驱）}：从第二个元素开始遍历，当找到元素 e 时返回其前一个元素。若 e 是第一个元素或不存在，返回 \texttt{ERROR}。
+
+\textbf{NextElem（获取后继）}：从第一个元素遍历到倒数第二个，当找到元素 e 时返回其后一个元素。若 e 是最后一个元素或不存在，返回 \texttt{ERROR}。
+
+\textbf{ListInsert（插入元素）}：算法伪代码如算法~\ref{alg:insert}所示。
+
+\begin{shaded*}\begin{alg}{顺序表插入算法}
+  \label{alg:insert}
+  \begin{algorithmic}
+    \Input 顺序表 $L$，插入位置 $i$，元素值 $e$
+    \Output 状态码（OK / ERROR / OVERFLOW）
+    \Procedure{ListInsert}{$L, i, e$}
+      \If{$L.elem = \Null$}
+        \State \Return INFEASIBLE
+      \EndIf
+      \If{$i < 1$ \textbf{or} $i > L.length + 1$}
+        \State \Return ERROR
+      \EndIf
+      \If{$L.length \geq L.listsize$}
+        \State $newSize \gets L.listsize + LISTINCREMENT$
+        \State $newBase \gets \Call{realloc}{L.elem, newSize \times \text{sizeof(ElemType)}}$
+        \If{$newBase = \Null$}
+          \State \Return OVERFLOW
+        \EndIf
+        \State $L.elem \gets newBase$
+        \State $L.listsize \gets newSize$
+      \EndIf
+      \For{$j \gets L.length - 1$ \textbf{down to} $i - 1$}
+        \State $L.elem[j + 1] \gets L.elem[j]$
+      \EndFor
+      \State $L.elem[i - 1] \gets e$
+      \State $L.length \gets L.length + 1$
+      \State \Return OK
+    \EndProcedure
+  \end{algorithmic}
+\end{alg}\end{shaded*}
+
+\textbf{ListDelete（删除元素）}：检查位置合法性后，取出第 i 个元素，将后续元素依次前移一位，长度减1。
+
+\textbf{ListTraverse（遍历）}：从第一个元素开始依次输出所有元素值，空表输出提示信息。
+
+\subsubsection{附加功能的实现}
+
+\textbf{SortList（排序）}：采用冒泡排序算法，对顺序表中元素进行升序排列。时间复杂度 $O(n^2)$，空间复杂度 $O(1)$。
+
+\textbf{MaxSubArray（最大连续子数组和）}：采用Kadane动态规划算法。维护当前连续和 \texttt{cur} 与全局最大和 \texttt{ans}，每次迭代更新 \texttt{cur = max(cur + elem[i], elem[i])}。时间复杂度 $O(n)$。
+
+\textbf{SubArrayNum（和为K的子数组个数）}：枚举所有可能的连续子数组，累加计数和为 K 的子数组数量。时间复杂度 $O(n^2)$。
+
+\textbf{SaveList / LoadList（文件存取）}：将顺序表长度和元素以空格分隔的文本格式写入文件或从文件读取。存储格式为：第一行为元素个数，第二行为各元素值。当加载的表所需容量大于初始容量时，以实际所需容量分配。
+
+\subsubsection{多表管理的实现}
+
+\textbf{AddList}：检查表数量是否已达上限和名称是否重复后，在管理器末尾创建新的命名表并自动初始化。新表创建后自动切换为当前表。
+
+\textbf{RemoveList}：定位目标表后销毁其顺序表，后续表前移填补空位，更新当前表索引。
+
+\textbf{LocateList / SwitchList}：线性查找指定名称的表并返回其逻辑序号或切换当前操作目标。
+
+\subsection{系统测试}
+
+\subsubsection{初始化与生命周期测试}
+
+\begin{table}[htb]
+  \begin{center}
+    \setlength{\tabcolsep}{2.5mm}
+    \caption{初始化与生命周期操作测试用例}
+    \label{tbl:test1}
+    \begin{tabular}{c|c|l|c}
+      \hline
+      编号 & 操作 & 输入/前置条件 & 预期结果 \\
+      \hline
+      1 & InitList & 当前表未初始化 & 返回 OK，表长为0 \\
+      2 & InitList & 当前表已初始化 & 返回 INFEASIBLE \\
+      3 & DestroyList & 当前表存在 & 返回 OK，表指针为空 \\
+      4 & DestroyList & 当前表不存在 & 返回 INFEASIBLE \\
+      5 & ClearList & 表中已有元素[1,2,3] & 返回 OK，表长为0，容量不变 \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{table}
+
+\subsubsection{查询操作测试}
+
+\begin{table}[htb]
+  \begin{center}
+    \setlength{\tabcolsep}{2.5mm}
+    \caption{查询操作测试用例}
+    \label{tbl:test2}
+    \begin{tabular}{c|c|l|c}
+      \hline
+      编号 & 操作 & 输入/前置条件 & 预期结果 \\
+      \hline
+      1 & ListEmpty & 空表 & 返回 TRUE \\
+      2 & ListEmpty & 非空表[1,2,3] & 返回 FALSE \\
+      3 & ListLength & 表[5,8,2,1] & 返回 4 \\
+      4 & GetElem & $i=2$，表[5,8,2,1] & 返回 OK，e=8 \\
+      5 & GetElem & $i=0$，表[5,8,2,1] & 返回 ERROR \\
+      6 & LocateElem & $e=2$，表[5,8,2,1] & 返回 3 \\
+      7 & LocateElem & $e=9$，表[5,8,2,1] & 返回 0 \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{table}
+
+\subsubsection{插入删除操作测试}
+
+\begin{table}[htb]
+  \begin{center}
+    \setlength{\tabcolsep}{2.5mm}
+    \caption{插入与删除操作测试用例}
+    \label{tbl:test3}
+    \begin{tabular}{c|c|l|c}
+      \hline
+      编号 & 操作 & 输入/前置条件 & 预期结果 \\
+      \hline
+      1 & ListInsert & $i=1, e=10$，空表 & 返回 OK，表变为[10] \\
+      2 & ListInsert & $i=3, e=99$，表[1,2] & 返回 OK，表变为[1,2,99] \\
+      3 & ListInsert & $i=5, e=99$，表[1,2,3] & 返回 ERROR（位置越界）\\
+      4 & ListDelete & $i=2$，表[1,2,3] & 返回 OK，e=2，表变为[1,3] \\
+      5 & ListDelete & $i=0$，表[1,2,3] & 返回 ERROR（位置越界）\\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{table}
+
+\subsubsection{附加功能测试}
+
+\begin{table}[htb]
+  \begin{center}
+    \setlength{\tabcolsep}{2.5mm}
+    \caption{附加功能测试用例}
+    \label{tbl:test4}
+    \begin{tabular}{c|c|l|c}
+      \hline
+      编号 & 操作 & 输入/前置条件 & 预期结果 \\
+      \hline
+      1 & SortList & 表[5,2,8,1,9] & 返回 OK，表变为[1,2,5,8,9] \\
+      2 & MaxSubArray & 表[-2,1,-3,4,-1,2,1,-5,4] & 返回 6 \\
+      3 & MaxSubArray & 表[-1,-2,-3] & 返回 -1 \\
+      4 & SubArrayNum & $K=0$，表[1,-1,2,-2] & 返回 4 \\
+      5 & SubArrayNum & $K=3$，表[1,2,3] & 返回 3 \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{table}
+
+\subsubsection{多表管理测试}
+
+对多表管理功能进行了以下测试：
+\begin{enumerate}
+\renewcommand{\labelenumi}{\theenumi)}
+  \item 创建3个命名表（listA、listB、listC），验证 \texttt{ShowLists} 正确显示全部表信息；
+  \item 向各表插入不同元素，切换当前表后验证 \texttt{ListTraverse} 显示对应表的元素，确保各表独立；
+  \item 删除 listB，验证剩余表正确前移且当前表索引正确更新；
+  \item 尝试创建重名表，验证系统返回 ERROR；
+  \item 保存 listA 到文件后销毁，重新从文件加载，验证数据完整性。
+\end{enumerate}
+
+\subsubsection{边界测试}
+
+针对动态扩容进行了测试：创建空表后连续插入101个元素（超过初始容量100），验证 \texttt{realloc} 扩容机制正确工作，所有元素正确保留，表长度和容量正确更新。
+
+\subsection{实验小结}
+
+通过本次实验，深入理解了顺序存储结构下线性表的物理实现原理。主要收获包括：
+
+第一，顺序表通过数组下标实现 $O(1)$ 的随机访问，但在插入和删除时需要移动大量元素，平均时间复杂度为 $O(n)$。这种特性决定了顺序表适用于元素个数相对稳定、查询操作频繁的场景。
+
+第二，在实现动态扩容时，使用了 \texttt{realloc} 函数。需要注意：扩容失败时原内存块仍然有效，应保留原指针避免内存泄漏。本实验正确处理了这种情况。
+
+第三，多表管理功能的实现加深了对结构体嵌套和数据组织方式的理解。通过将命名表封装在管理器中，实现了对多个线性表的统一管理，为后续更复杂的数据结构管理（如多棵二叉树、多个图）提供了可复用的设计模式。
+
+第四，在测试过程中发现了一个典型错误：当对未初始化的表调用操作函数时，程序应返回 \texttt{INFEASIBLE} 而非直接访问空指针造成崩溃。本实验在所有操作函数的入口都添加了对 \texttt{elem} 指针的判空检查，确保了程序的健壮性。
+
+调试中遇到的另一个问题是：\texttt{Pause()} 函数中需要正确处理输入缓冲区残留的换行符。当使用 \texttt{scanf} 读取菜单选择后，缓冲区中会遗留一个换行符，导致 \texttt{getchar()} 直接读取到换行符而无法暂停。解决方案是先循环读取并丢弃当前行的剩余字符，再调用一次 \texttt{getchar()} 等待用户按回车。
+
+\nocite{*} %% 作用是不对文献进行引用，但可以生成文献列表
+
+\bibliographystyle{Experimental_Report}
+\bibliography{Experimental_Report}
+\setcounter{secnumdepth}{0}
+\appendix
+
+\section{附录A 基于顺序存储结构线性表实现的源程序}
+
+源程序共约900行，实现了一个功能完整的顺序表集成演示系统。程序在 Windows/MinGW 环境下编译运行通过。以下为完整的源代码。
+
+{\small
+\begin{verbatim}
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#define TRUE 1
+#define FALSE 0
+#define OK 1
+#define ERROR 0
+#define INFEASIBLE -1
+#define OVERFLOW -2
+
+#ifdef _WIN32
+   #define CLEAR "cls"
+#else
+   #define CLEAR "clear"
+#endif
+
+typedef int status;
+typedef int ElemType;
+
+#define LIST_INIT_SIZE 100
+#define LISTINCREMENT 10
+#define MAX_LIST_NUM 10
+#define NAME_LEN 64
+#define FILE_NAME_LEN 128
+
+typedef struct {
+    ElemType *elem;
+    int length;
+    int listsize;
+} SqList;
+
+typedef struct {
+    char name[NAME_LEN];
+    SqList L;
+} NamedList;
+
+typedef struct {
+    NamedList elem[MAX_LIST_NUM];
+    int length;
+} LISTS;
+
+/* 全局管理器 */
+static LISTS gLists;
+static int gCurrent = -1;
+
+/* 工具函数声明 */
+void InitManager(LISTS &Lists);
+void Pause(void);
+const char *StatusText(status s);
+SqList *CurrentList(void);
+void PrintCurrentInfo(void);
+void ShowAllLists(void);
+void PrintMenu(void);
+
+/* 线性表基本操作 */
+status InitList(SqList &L);
+status DestroyList(SqList &L);
+status ClearList(SqList &L);
+status ListEmpty(SqList L);
+status ListLength(SqList L);
+status GetElem(SqList L, int i, ElemType &e);
+int LocateElem(SqList L, ElemType e);
+status PriorElem(SqList L, ElemType e, ElemType &pre);
+status NextElem(SqList L, ElemType e, ElemType &next);
+status ListInsert(SqList &L, int i, ElemType e);
+status ListDelete(SqList &L, int i, ElemType &e);
+status ListTraverse(SqList L);
+
+/* 文件与多表管理 */
+status SaveList(SqList L, const char FileName[]);
+status LoadList(SqList &L, const char FileName[]);
+int LocateList(LISTS Lists, char ListName[]);
+status AddList(LISTS &Lists, char ListName[]);
+status RemoveList(LISTS &Lists, char ListName[]);
+
+/* 附加功能 */
+status SortList(SqList &L);
+status MaxSubArray(SqList L, ElemType &ans);
+status SubArrayNum(SqList L, ElemType k, int &cnt);
+
+/* 菜单动作函数 */
+void OpInitList(void);
+void OpDestroyList(void);
+void OpClearList(void);
+void OpListEmpty(void);
+void OpListLength(void);
+void OpGetElem(void);
+void OpLocateElem(void);
+void OpPriorElem(void);
+void OpNextElem(void);
+void OpListInsert(void);
+void OpListDelete(void);
+void OpListTraverse(void);
+void OpSaveList(void);
+void OpLoadList(void);
+void OpAddList(void);
+void OpRemoveList(void);
+void OpLocateList(void);
+void OpSwitchList(void);
+void OpShowLists(void);
+void OpSortList(void);
+void OpMaxSubArray(void);
+void OpSubArrayNum(void);
+
+typedef void (*MenuFunc)(void);
+
+typedef struct {
+    int code;
+    const char *text;
+    MenuFunc func;
+} MenuItem;
+
+static MenuItem menu[] = {
+    { 1,  "InitList：初始化当前线性表", OpInitList },
+    { 2,  "DestroyList：销毁当前线性表", OpDestroyList },
+    { 3,  "ClearList：清空当前线性表", OpClearList },
+    { 4,  "ListEmpty：判定当前表是否为空", OpListEmpty },
+    { 5,  "ListLength：求当前表长度", OpListLength },
+    { 6,  "GetElem：获取第 i 个元素", OpGetElem },
+    { 7,  "LocateElem：查找元素位置", OpLocateElem },
+    { 8,  "PriorElem：获取前驱元素", OpPriorElem },
+    { 9,  "NextElem：获取后继元素", OpNextElem },
+    { 10, "ListInsert：插入元素", OpListInsert },
+    { 11, "ListDelete：删除元素", OpListDelete },
+    { 12, "ListTraverse：遍历当前表", OpListTraverse },
+    { 13, "SaveList：保存当前表到文件", OpSaveList },
+    { 14, "LoadList：从文件加载到当前表", OpLoadList },
+    { 15, "AddList：增加一个新线性表", OpAddList },
+    { 16, "RemoveList：移除一个线性表", OpRemoveList },
+    { 17, "LocateList：按名称查找线性表", OpLocateList },
+    { 18, "SwitchList：切换当前线性表", OpSwitchList },
+    { 19, "ShowLists：显示所有线性表", OpShowLists },
+    { 20, "SortList：当前表升序排序", OpSortList },
+    { 21, "MaxSubArray：最大连续子数组和", OpMaxSubArray },
+    { 22, "SubArrayNum：和为 K 的连续子数组个数", OpSubArrayNum },
+    { 0,  "Exit：退出系统", NULL }
+};
+
+/* ================= 主程序 ================= */
+int main(void)
+{
+    InitManager(gLists);
+
+    int op;
+    while (1) {
+        system(CLEAR);
+        PrintCurrentInfo();
+        PrintMenu();
+        printf("请选择操作编号：");
+
+        if (scanf("%d", &op) != 1) {
+            while (getchar() != '\n') {}
+            printf("输入不是整数，请重新输入。\n");
+            Pause();
+            continue;
+        }
+
+        if (op == 0) {
+            printf("系统已退出。\n");
+            break;
+        }
+
+        int found = 0;
+        for (int i = 0; menu[i].text != NULL; ++i) {
+            if (menu[i].code == op) {
+                found = 1;
+                if (menu[i].func != NULL) {
+                    menu[i].func();
+                }
+                break;
+            }
+        }
+        if (!found) {
+            printf("没有这个菜单编号。\n");
+        }
+        Pause();
+    }
+
+    for (int i = 0; i < gLists.length; ++i) {
+        if (gLists.elem[i].L.elem != NULL) {
+            DestroyList(gLists.elem[i].L);
+        }
+    }
+    return 0;
+}
+
+/* ================= 工具函数 ================= */
+void InitManager(LISTS &Lists)
+{
+    for (int i = 0; i < MAX_LIST_NUM; ++i) {
+        Lists.elem[i].name[0] = '\0';
+        Lists.elem[i].L.elem = NULL;
+        Lists.elem[i].L.length = 0;
+        Lists.elem[i].L.listsize = 0;
+    }
+    Lists.length = 1;
+    strcpy(Lists.elem[0].name, "default");
+    gCurrent = 0;
+}
+
+void Pause(void)
+{
+    printf("\n按回车继续...");
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF) {}
+    getchar();
+}
+
+const char *StatusText(status s)
+{
+    if (s == OK) return "OK";
+    if (s == ERROR) return "ERROR";
+    if (s == INFEASIBLE) return "INFEASIBLE";
+    if (s == OVERFLOW) return "OVERFLOW";
+    if (s == TRUE) return "TRUE";
+    if (s == FALSE) return "FALSE";
+    return "UNKNOWN";
+}
+
+SqList *CurrentList(void)
+{
+    if (gCurrent < 0 || gCurrent >= gLists.length) {
+        printf("当前没有选中的线性表。"
+               "请先执行 AddList，再执行 SwitchList 或直接操作新表。\n");
+        return NULL;
+    }
+    return &gLists.elem[gCurrent].L;
+}
+
+void PrintCurrentInfo(void)
+{
+    printf("\n[多表状态] 已管理表数：%d/%d", gLists.length, MAX_LIST_NUM);
+    if (gCurrent >= 0 && gCurrent < gLists.length) {
+        SqList &L = gLists.elem[gCurrent].L;
+        printf("；当前表：%s；", gLists.elem[gCurrent].name);
+        if (L.elem == NULL) {
+            printf("状态：不存在\n");
+        } else {
+            printf("长度：%d；容量：%d\n", L.length, L.listsize);
+        }
+    } else {
+        printf("；当前表：未选择\n");
+    }
+}
+
+void ShowAllLists(void)
+{
+    if (gLists.length == 0) {
+        printf("当前没有任何线性表。\n");
+        return;
+    }
+    printf("\n序号\t名称\t\t状态\t\t长度/容量\n");
+    printf("--------------------------------------------------\n");
+    for (int i = 0; i < gLists.length; ++i) {
+        SqList &L = gLists.elem[i].L;
+        printf("%d\t%-12s\t", i + 1, gLists.elem[i].name);
+        if (L.elem == NULL) {
+            printf("不存在\t\t0/0");
+        } else {
+            printf("存在\t\t%d/%d", L.length, L.listsize);
+        }
+        if (i == gCurrent) printf("  <-- 当前");
+        printf("\n");
+    }
+}
+
+void PrintMenu(void)
+{
+    static const char *names[] = {
+        "InitList初始化当前线性表","DestroyList销毁线性表",
+        "ClearList清空当前线性表","ListEmpty判断空线性表",
+        "ListLength求当前表长度","GetElem获取第 i 个元素",
+        "LocateElem查找元素位置","PriorElem获取前驱元素",
+        "NextElem获取后继元素","ListInsert插入元素",
+        "ListDelete删除元素","ListTraverse遍历当前表",
+        "SaveList保存当前表到文件","LoadList从文件加载到表",
+        "AddList增加新线性表","RemoveList移除线性表",
+        "LocateList查找线性表","SwitchList切换当前线性表",
+        "ShowLists显示所有线性表","SortList当前表升序排序",
+        "MaxSubArray最大子数组和","SubArrayNum子数组个数"
+    };
+
+    printf("\n");
+    printf("=================================================="
+           "====================\n");
+    printf("||                    顺序表集成演示系统  Menu"
+           "                     ||\n");
+    printf("=================================================="
+           "====================\n");
+
+    for (int i = 0; i < 11; ++i) {
+        printf("||  %2d. %-24s ||  %2d. %-24s ||\n",
+               i + 1, names[i], i + 12, names[i + 11]);
+    }
+
+    printf("||  %2d. %-24s ||  %-28s ||\n", 0, "Exit", " ");
+    printf("=================================================="
+           "====================\n");
+    printf("提示：启动后直接使用addlist会自动创建新表。\n");
+}
+
+/* ================= 线性表基本操作 ================= */
+status InitList(SqList &L)
+{
+    if (L.elem != NULL) {
+        return INFEASIBLE;
+    }
+    L.elem = (ElemType *)malloc(sizeof(ElemType) * LIST_INIT_SIZE);
+    if (L.elem == NULL) {
+        return OVERFLOW;
+    }
+    L.length = 0;
+    L.listsize = LIST_INIT_SIZE;
+    return OK;
+}
+
+status DestroyList(SqList &L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    free(L.elem);
+    L.elem = NULL;
+    L.length = 0;
+    L.listsize = 0;
+    return OK;
+}
+
+status ClearList(SqList &L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    L.length = 0;
+    return OK;
+}
+
+status ListEmpty(SqList L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    return (L.length == 0) ? TRUE : FALSE;
+}
+
+status ListLength(SqList L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    return L.length;
+}
+
+status GetElem(SqList L, int i, ElemType &e)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    if (i < 1 || i > L.length) {
+        return ERROR;
+    }
+    e = L.elem[i - 1];
+    return OK;
+}
+
+int LocateElem(SqList L, ElemType e)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    for (int i = 0; i < L.length; ++i) {
+        if (L.elem[i] == e) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+status PriorElem(SqList L, ElemType e, ElemType &pre)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    for (int i = 1; i < L.length; ++i) {
+        if (L.elem[i] == e) {
+            pre = L.elem[i - 1];
+            return OK;
+        }
+    }
+    return ERROR;
+}
+
+status NextElem(SqList L, ElemType e, ElemType &next)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    for (int i = 0; i < L.length - 1; ++i) {
+        if (L.elem[i] == e) {
+            next = L.elem[i + 1];
+            return OK;
+        }
+    }
+    return ERROR;
+}
+
+status ListInsert(SqList &L, int i, ElemType e)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    if (i < 1 || i > L.length + 1) {
+        return ERROR;
+    }
+    if (L.length >= L.listsize) {
+        int newSize = L.listsize + LISTINCREMENT;
+        ElemType *newBase = (ElemType *)realloc(L.elem,
+                               sizeof(ElemType) * newSize);
+        if (newBase == NULL) {
+            return OVERFLOW;
+        }
+        L.elem = newBase;
+        L.listsize = newSize;
+    }
+    for (int j = L.length - 1; j >= i - 1; --j) {
+        L.elem[j + 1] = L.elem[j];
+    }
+    L.elem[i - 1] = e;
+    L.length++;
+    return OK;
+}
+
+status ListDelete(SqList &L, int i, ElemType &e)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    if (i < 1 || i > L.length) {
+        return ERROR;
+    }
+    e = L.elem[i - 1];
+    for (int j = i; j < L.length; ++j) {
+        L.elem[j - 1] = L.elem[j];
+    }
+    L.length--;
+    return OK;
+}
+
+status ListTraverse(SqList L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    printf("当前表元素：");
+    if (L.length == 0) {
+        printf("<空表>");
+    } else {
+        for (int i = 0; i < L.length; ++i) {
+            if (i != 0) printf(" ");
+            printf("%d", L.elem[i]);
+        }
+    }
+    printf("\n");
+    return OK;
+}
+
+/* ================= 文件与多表管理 ================= */
+status SaveList(SqList L, const char FileName[])
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    FILE *fp = fopen(FileName, "w");
+    if (fp == NULL) {
+        return ERROR;
+    }
+    fprintf(fp, "%d\n", L.length);
+    for (int i = 0; i < L.length; ++i) {
+        fprintf(fp, "%d", L.elem[i]);
+        if (i != L.length - 1) fprintf(fp, " ");
+    }
+    fprintf(fp, "\n");
+    fclose(fp);
+    return OK;
+}
+
+status LoadList(SqList &L, const char FileName[])
+{
+    if (L.elem != NULL) {
+        return INFEASIBLE;
+    }
+
+    FILE *fp = fopen(FileName, "r");
+    if (fp == NULL) {
+        return ERROR;
+    }
+
+    int n;
+    if (fscanf(fp, "%d", &n) != 1 || n < 0) {
+        fclose(fp);
+        return ERROR;
+    }
+
+    int capacity = (n > LIST_INIT_SIZE) ? n : LIST_INIT_SIZE;
+    L.elem = (ElemType *)malloc(sizeof(ElemType) * capacity);
+    if (L.elem == NULL) {
+        fclose(fp);
+        return OVERFLOW;
+    }
+
+    for (int i = 0; i < n; ++i) {
+        if (fscanf(fp, "%d", &L.elem[i]) != 1) {
+            free(L.elem);
+            L.elem = NULL;
+            L.length = 0;
+            L.listsize = 0;
+            fclose(fp);
+            return ERROR;
+        }
+    }
+
+    L.length = n;
+    L.listsize = capacity;
+    fclose(fp);
+    return OK;
+}
+
+int LocateList(LISTS Lists, char ListName[])
+{
+    for (int i = 0; i < Lists.length; ++i) {
+        if (strcmp(Lists.elem[i].name, ListName) == 0) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+status AddList(LISTS &Lists, char ListName[])
+{
+    if (Lists.length >= MAX_LIST_NUM) {
+        return ERROR;
+    }
+    if (LocateList(Lists, ListName) != 0) {
+        return ERROR;
+    }
+
+    int pos = Lists.length;
+    strncpy(Lists.elem[pos].name, ListName, NAME_LEN - 1);
+    Lists.elem[pos].name[NAME_LEN - 1] = '\0';
+    Lists.elem[pos].L.elem = NULL;
+    Lists.elem[pos].L.length = 0;
+    Lists.elem[pos].L.listsize = 0;
+
+    status ret = InitList(Lists.elem[pos].L);
+    if (ret != OK) {
+        Lists.elem[pos].name[0] = '\0';
+        return ret;
+    }
+
+    Lists.length++;
+    return OK;
+}
+
+status RemoveList(LISTS &Lists, char ListName[])
+{
+    int pos = LocateList(Lists, ListName) - 1;
+    if (pos < 0) {
+        return ERROR;
+    }
+
+    if (Lists.elem[pos].L.elem != NULL) {
+        DestroyList(Lists.elem[pos].L);
+    }
+
+    for (int i = pos; i < Lists.length - 1; ++i) {
+        Lists.elem[i] = Lists.elem[i + 1];
+    }
+
+    Lists.length--;
+    Lists.elem[Lists.length].name[0] = '\0';
+    Lists.elem[Lists.length].L.elem = NULL;
+    Lists.elem[Lists.length].L.length = 0;
+    Lists.elem[Lists.length].L.listsize = 0;
+
+    if (Lists.length == 0) {
+        gCurrent = -1;
+    } else if (gCurrent == pos) {
+        gCurrent = (pos < Lists.length) ? pos : Lists.length - 1;
+    } else if (gCurrent > pos) {
+        gCurrent--;
+    }
+    return OK;
+}
+
+/* ================= 附加功能 ================= */
+status SortList(SqList &L)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    for (int i = 0; i < L.length - 1; ++i) {
+        for (int j = 0; j < L.length - 1 - i; ++j) {
+            if (L.elem[j] > L.elem[j + 1]) {
+                ElemType t = L.elem[j];
+                L.elem[j] = L.elem[j + 1];
+                L.elem[j + 1] = t;
+            }
+        }
+    }
+    return OK;
+}
+
+status MaxSubArray(SqList L, ElemType &ans)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    if (L.length <= 0) {
+        return ERROR;
+    }
+    ElemType cur = L.elem[0];
+    ans = L.elem[0];
+    for (int i = 1; i < L.length; ++i) {
+        cur = (cur + L.elem[i] > L.elem[i])
+              ? cur + L.elem[i] : L.elem[i];
+        ans = (ans > cur) ? ans : cur;
+    }
+    return OK;
+}
+
+status SubArrayNum(SqList L, ElemType k, int &cnt)
+{
+    if (L.elem == NULL) {
+        return INFEASIBLE;
+    }
+    if (L.length <= 0) {
+        return ERROR;
+    }
+    cnt = 0;
+    for (int i = 0; i < L.length; ++i) {
+        int sum = 0;
+        for (int j = i; j < L.length; ++j) {
+            sum += L.elem[j];
+            if (sum == k) {
+                cnt++;
+            }
+        }
+    }
+    return OK;
+}
+
+/* ================= 菜单动作实现 (共22个) ================= */
+void OpInitList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = InitList(*L);
+    printf("InitList 返回：%s(%d)\n", StatusText(ret), ret);
+}
+
+void OpDestroyList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = DestroyList(*L);
+    printf("DestroyList 返回：%s(%d)\n", StatusText(ret), ret);
+}
+
+void OpClearList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = ClearList(*L);
+    printf("ClearList 返回：%s(%d)\n", StatusText(ret), ret);
+}
+
+void OpListEmpty(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = ListEmpty(*L);
+    if (ret == TRUE) {
+        printf("当前表为空。返回：TRUE(%d)\n", ret);
+    } else if (ret == FALSE) {
+        printf("当前表非空。返回：FALSE(%d)\n", ret);
+    } else {
+        printf("ListEmpty 返回：INFEASIBLE(%d)\n", ret);
+    }
+}
+
+void OpListLength(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status len = ListLength(*L);
+    if (len == INFEASIBLE) {
+        printf("ListLength 返回：INFEASIBLE(%d)\n", len);
+    } else {
+        printf("当前表长度为：%d\n", len);
+    }
+}
+
+void OpGetElem(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    int i;
+    ElemType e;
+    printf("请输入元素位序 i：");
+    scanf("%d", &i);
+    status ret = GetElem(*L, i, e);
+    if (ret == OK) {
+        printf("第 %d 个元素为：%d\n", i, e);
+    } else {
+        printf("GetElem 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpLocateElem(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    ElemType e;
+    printf("请输入要查找的元素 e：");
+    scanf("%d", &e);
+    int pos = LocateElem(*L, e);
+    if (pos == INFEASIBLE) {
+        printf("LocateElem 返回：INFEASIBLE(%d)\n", pos);
+    } else if (pos == 0) {
+        printf("元素 %d 不存在，返回 0。\n", e);
+    } else {
+        printf("元素 %d 的位序为：%d\n", e, pos);
+    }
+}
+
+void OpPriorElem(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    ElemType e, pre;
+    printf("请输入元素 e：");
+    scanf("%d", &e);
+    status ret = PriorElem(*L, e, pre);
+    if (ret == OK) {
+        printf("元素 %d 的前驱为：%d\n", e, pre);
+    } else {
+        printf("PriorElem 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpNextElem(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    ElemType e, next;
+    printf("请输入元素 e：");
+    scanf("%d", &e);
+    status ret = NextElem(*L, e, next);
+    if (ret == OK) {
+        printf("元素 %d 的后继为：%d\n", e, next);
+    } else {
+        printf("NextElem 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpListInsert(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    int i;
+    ElemType e;
+    printf("请输入插入位置 i 和元素 e，例如：1 99：");
+    scanf("%d%d", &i, &e);
+    status ret = ListInsert(*L, i, e);
+    printf("ListInsert 返回：%s(%d)\n", StatusText(ret), ret);
+    if (ret == OK) ListTraverse(*L);
+}
+
+void OpListDelete(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    int i;
+    ElemType e;
+    printf("请输入删除位置 i：");
+    scanf("%d", &i);
+    status ret = ListDelete(*L, i, e);
+    if (ret == OK) {
+        printf("删除成功，被删元素为：%d\n", e);
+        ListTraverse(*L);
+    } else {
+        printf("ListDelete 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpListTraverse(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = ListTraverse(*L);
+    if (ret != OK) {
+        printf("ListTraverse 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpSaveList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    char filename[FILE_NAME_LEN];
+    printf("请输入保存文件名：");
+    scanf("%127s", filename);
+    status ret = SaveList(*L, filename);
+    printf("SaveList 返回：%s(%d)\n", StatusText(ret), ret);
+}
+
+void OpLoadList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    char filename[FILE_NAME_LEN];
+    printf("请输入加载文件名：");
+    scanf("%127s", filename);
+    status ret = LoadList(*L, filename);
+    printf("LoadList 返回：%s(%d)\n", StatusText(ret), ret);
+    if (ret == INFEASIBLE) {
+        printf("说明：LoadList 要求当前线性表不存在。"
+               "若要加载，请先 DestroyList 当前表。\n");
+    }
+}
+
+void OpAddList(void)
+{
+    char name[NAME_LEN];
+    printf("请输入新线性表名称：");
+    scanf("%63s", name);
+    status ret = AddList(gLists, name);
+    printf("AddList 返回：%s(%d)\n", StatusText(ret), ret);
+    if (ret == OK) {
+        gCurrent = gLists.length - 1;
+        printf("已自动切换到新表：%s\n",
+               gLists.elem[gCurrent].name);
+    }
+}
+
+void OpRemoveList(void)
+{
+    char name[NAME_LEN];
+    printf("请输入要移除的线性表名称：");
+    scanf("%63s", name);
+    status ret = RemoveList(gLists, name);
+    printf("RemoveList 返回：%s(%d)\n", StatusText(ret), ret);
+}
+
+void OpLocateList(void)
+{
+    char name[NAME_LEN];
+    printf("请输入要查找的线性表名称：");
+    scanf("%63s", name);
+    int pos = LocateList(gLists, name);
+    if (pos == 0) {
+        printf("名称为 %s 的线性表不存在，返回 0。\n", name);
+    } else {
+        printf("名称为 %s 的线性表逻辑序号为：%d\n", name, pos);
+    }
+}
+
+void OpSwitchList(void)
+{
+    char name[NAME_LEN];
+    printf("请输入要切换到的线性表名称：");
+    scanf("%63s", name);
+    int pos = LocateList(gLists, name);
+    if (pos == 0) {
+        printf("名称为 %s 的线性表不存在。\n", name);
+    } else {
+        gCurrent = pos - 1;
+        printf("已切换到：%s\n", gLists.elem[gCurrent].name);
+    }
+}
+
+void OpShowLists(void)
+{
+    ShowAllLists();
+}
+
+void OpSortList(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    status ret = SortList(*L);
+    printf("SortList 返回：%s(%d)\n", StatusText(ret), ret);
+    if (ret == OK) ListTraverse(*L);
+}
+
+void OpMaxSubArray(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    ElemType ans;
+    status ret = MaxSubArray(*L, ans);
+    if (ret == OK) {
+        printf("最大连续子数组和为：%d\n", ans);
+    } else {
+        printf("MaxSubArray 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+
+void OpSubArrayNum(void)
+{
+    SqList *L = CurrentList();
+    if (L == NULL) return;
+    ElemType k;
+    int cnt;
+    printf("请输入 K：");
+    scanf("%d", &k);
+    status ret = SubArrayNum(*L, k, cnt);
+    if (ret == OK) {
+        printf("和为 %d 的连续子数组个数为：%d\n", k, cnt);
+    } else {
+        printf("SubArrayNum 返回：%s(%d)\n", StatusText(ret), ret);
+    }
+}
+\end{verbatim}
+}
+
+\end{document}
